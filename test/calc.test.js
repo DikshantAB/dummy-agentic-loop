@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { add, average, calculate, clamp, divide, multiply, subtract } from "../src/calc.js";
+import { add, average, calculate, clamp, divide, median, multiply, subtract } from "../src/calc.js";
 
 test("add", () => assert.equal(add(2, 3), 5));
 test("average", () => assert.equal(average([2, 4, 6]), 4));
@@ -38,4 +38,30 @@ test("divide and calculate throw on division by zero", () => {
 
 test("calculate throws for an unknown operator", () => {
   assert.throws(() => calculate(1, "%", 2), { name: "Error" });
+});
+
+test("median of an odd-length unsorted array", () => {
+  assert.equal(median([3, 1, 2]), 2);
+});
+
+test("median of an even-length array is the mean of the two middle values", () => {
+  assert.equal(median([1, 2, 3, 4]), 2.5);
+});
+
+test("median of a single-element array", () => {
+  assert.equal(median([5]), 5);
+});
+
+test("median sorts numerically, not lexicographically", () => {
+  assert.equal(median([10, 2, 3]), 3);
+});
+
+test("median does not mutate the input array", () => {
+  const nums = [10, 2, 3];
+  median(nums);
+  assert.deepEqual(nums, [10, 2, 3]);
+});
+
+test("median of an empty array throws", () => {
+  assert.throws(() => median([]));
 });
