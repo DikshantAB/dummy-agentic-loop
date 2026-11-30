@@ -28,4 +28,16 @@ export const calculate = (a, operator, b) => {
 
 export const average = (nums) => nums.reduce(add, 0) / nums.length;
 
+export const median = (nums) => {
+  if (nums.length === 0) {
+    throw new Error("median of empty array");
+  }
+  const sorted = [...nums].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1) {
+    return sorted[mid];
+  }
+  return (sorted[mid - 1] + sorted[mid]) / 2;
+};
+
 export const clamp = (n, min, max) => Math.min(Math.max(n, min), max);
