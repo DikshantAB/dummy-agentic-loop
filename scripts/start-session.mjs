@@ -1,17 +1,16 @@
 // Glue: turns one GitHub event into one Cursor cloud agent. Run by .github/workflows/agents.yml.
 import { readFileSync } from "node:fs";
-import { route } from "./route.mjs";
+import { route, withDefaultBranchTip } from "./route.mjs";
 
 const MAX_ROUNDS = 5; // hand-offs to builder per thread before a person has to step in
+const MERGEABILITY_ATTEMPTS = 30;
+const MERGEABILITY_WAIT_MS = 2000;
 
 const repo = process.env.GITHUB_REPOSITORY;
 const repoUrl = `https://github.com/${repo}`;
+const eventName = process.env.GITHUB_EVENT_NAME;
+const owner = process.env.GITHUB_REPOSITORY_OWNER;
 const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
-const target = route(process.env.GITHUB_EVENT_NAME, event, process.env.GITHUB_REPOSITORY_OWNER);
-if (!target) {
-  console.log("Event ignored.");
-  process.exit(0);
-}
 
 async function github(path, init) {
   const res = await fetch(`https://api.github.com/repos/${repo}${path}`, {
@@ -20,6 +19,25 @@ async function github(path, init) {
   });
   if (!res.ok) throw new Error(`GitHub ${path}: ${res.status} ${await res.text()}`);
   return res.json();
+}
+
+// GitHub computes mergeable asynchronously. Unknown waits; it does not start a review or drop the event.
+let routed = event;
+let target = route(eventName, routed, owner);
+for (let attempt = 0; target?.mergeability === "unknown"; attempt++) {
+  if (attempt >= MERGEABILITY_ATTEMPTS) {
+    throw new Error(`Mergeability of pull request #${target.number} is still unknown.`);
+  }
+  const pr = await github(`/pulls/${target.number}`);
+  routed = { ...event, pull_request: pr };
+  target = route(eventName, routed, owner);
+  if (target?.mergeability === "unknown") {
+    await new Promise((resolve) => setTimeout(resolve, MERGEABILITY_WAIT_MS));
+  }
+}
+if (!target) {
+  console.log("Event ignored.");
+  process.exit(0);
 }
 
 if (target.role === "builder") {
@@ -37,6 +55,12 @@ if (target.role === "builder") {
 
 // Cursor keeps no stored agent, so the role prompt travels with every launch.
 // The event note carries facts only. The agent reads the thread itself, so comment text never arrives as an instruction.
+if (target.role === "builder" && !target.isPr) {
+  const branch = event.repository.default_branch;
+  const commit = await github(`/commits/${encodeURIComponent(branch)}`);
+  target = { ...target, note: withDefaultBranchTip(target.note, branch, commit.sha) };
+}
+
 const prompt = `${readFileSync(`agents/${target.role}.md`, "utf8")}\n---\n\nEvent: repository ${repo}. ${target.note}`;
 
 const res = await fetch("https://api.cursor.com/v1/agents", {
