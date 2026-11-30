@@ -19,11 +19,13 @@ permissions:
 
 jobs:
   start-session:
-    # Skip comments that hand nothing over. scripts/route.mjs makes the real decision, including who may trigger.
+    # Skip comments that hand nothing over, except a builder progress comment on a pull request.
+    # scripts/route.mjs makes the real decision, including who may trigger.
     if: >-
       github.event_name != 'issue_comment' ||
       contains(github.event.comment.body, '@builder') ||
-      contains(github.event.comment.body, '@steward')
+      contains(github.event.comment.body, '@steward') ||
+      (github.event.issue.pull_request && startsWith(github.event.comment.body, '**[builder]**'))
     runs-on: ubuntu-latest
     steps:
       # Always the default branch, so pull request code never runs with these secrets.
